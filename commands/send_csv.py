@@ -127,7 +127,7 @@ def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg:
     if last_product_count * 0.8 > product_total:
         message = f"{site_name}のデータ件数が少ないです。確認してください 前回: {last_product_count:,} 件 今回: {product_total:,} 件"
         logger.warning(message)
-        Slack().send_message(channel=settings.SLACK_CHANNEL_NOTIFY_DEBUG, message=message)
+        Slack(token=settings.SLACK_BEARER_TOKEN_DEBUG).send_message(channel=settings.SLACK_CHANNEL_NOTIFY_DEBUG, message=message)
         if not force_flg:
             return
 
