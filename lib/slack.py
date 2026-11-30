@@ -24,7 +24,7 @@ class Slack:
         except SlackApiError as e:
             print(f"DEBUG: Got an error: {e.response['error']}")
 
-    def send_file(self, file_path: str, message: str, channel: str):
+    def send_file_debug(self, file_path: str, message: str, channel: str):
         fpath = Path(file_path)
         client = WebClient(token=SLACK_TOKEN_DEBUG, timeout=300)
         response = client.files_upload_v2(
@@ -37,7 +37,7 @@ class Slack:
             return
         return response
  
-    def send_file_real(self, file_path: str, message: str):
+    def send_file(self, file_path: str, message: str):
         fpath = Path(file_path)
         response = self.client.files_upload_v2(
             channel="C0A3LEF26Q7",

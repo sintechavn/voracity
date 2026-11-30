@@ -154,7 +154,7 @@ def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg:
             logger.error(f"{site_name} temp_csvにコピー失敗: {e}")
 
         ## CSVファイルをSlackで送信する
-        Slack().send_file(
+        Slack().send_file_debug(
             file_path=f"{fpath}.zip",
             message=f"{site_name}({site_id}) の取得が完了しました。{product_total}件",
             channel="C0A123G3KLZ",
@@ -212,7 +212,7 @@ def send_csv_real(site_name: str, force_flg: bool, reset_flg: bool) -> None:
                 logger.error(f"{site_name} temp_csvにコピー失敗: {e}")
                 raise
 
-            Slack().send_file_real(
+            Slack().send_file(
                 file_path=f"{fpath}.zip",
                 message=f"{site_name}({site_id}) の取得が完了しました。{product_total}件"
             )
@@ -271,7 +271,7 @@ def send_csv(site_name: str, force_flg: bool, reset_flg: bool) -> None:
             except Exception as e:
                 logger.error(f"{site_name} temp_csvにコピー失敗: {e}")
                 raise
-            Slack().send_file_real(
+            Slack().send_file(
                 file_path=f"{fpath}.zip",
                 message=f"{site_name}({site_id}) の取得が完了しました。{product_total}件"
             )
