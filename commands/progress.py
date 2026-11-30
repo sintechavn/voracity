@@ -16,6 +16,7 @@ def send_progress_command() -> None:
 
     msg = job.progress_to_str(status)
     #Slack().send_message(msg, settings.SLACK_CHANNEL_NOTIFY)
+    print('Run this test')
     Slack().send_message_test(msg, 'C0A3LEF26Q7')
 
     return

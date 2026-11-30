@@ -7,6 +7,7 @@ from slack_sdk.errors import SlackApiError
 from voracity2 import settings
 from voracity2.lib.utils import dicts_to_mrkdwn_table
 
+SLACK_BEARER_TOKEN_DEBUG = settings.SLACK_BEARER_TOKEN_DEBUG
 
 class Slack:
     def __init__(self, token=None) -> None:
@@ -25,7 +26,7 @@ class Slack:
 
     def send_file(self, file_path: str, message: str, channel: str):
         fpath = Path(file_path)
-        client = WebClient(token="xoxb-10026777183396-10044576862017-SCxfOHIU0wx0MbQy2jFezLbl", timeout=300)
+        client = WebClient(token=SLACK_TOKEN_DEBUG, timeout=300)
         response = client.files_upload_v2(
             channel=channel,
             filename=fpath.name,
@@ -64,10 +65,8 @@ class Slack:
         )
 
     def send_message_test(self, message: str, channel: str, mrkdown: bool = True):
-        token = "xoxb-9981229251267-9991254848148-yMjZRAJY8yIx01qvllgQEtmH"
-        client = WebClient(token=token, timeout=300)
         try:
-            client.chat_postMessage(
+            self.client.chat_postMessage(
                 channel=channel,
                 text=message,
                 mrkdown=mrkdown,
