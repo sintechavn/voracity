@@ -10,7 +10,7 @@ from voracity2.commands.proxy_check import proxy_check_all, proxy_get
 from voracity2.commands.reset_site import reset_site_command
 from voracity2.commands.scrape import scrape_command
 from voracity2.commands.scrape_one import scrape_one_command
-from voracity2.commands.send_csv import send_csv_command, send_csv_by_hour_command, send_csv_real_command, check_pending_command, delete_csv_command
+from voracity2.commands.send_csv import send_csv_debug_command, send_csv_by_hour_command, send_csv_command, check_pending_command, delete_csv_command
 from voracity2.commands.send_csv_all import send_csv_all_command
 from voracity2.commands.bot_test import bot_test
 
@@ -26,10 +26,10 @@ def cli():
     pass
 
 
-cli.add_command(send_csv_command)
+cli.add_command(send_csv_debug_command)
 cli.add_command(send_csv_all_command)
 cli.add_command(send_csv_by_hour_command)
-cli.add_command(send_csv_real_command)
+cli.add_command(send_csv_command)
 cli.add_command(get_pending_command)
 cli.add_command(reset_site_command)
 cli.add_command(cleanup_running_command)

@@ -95,7 +95,7 @@ def make_zip(input_fpath: str):
     ) as zf:
         zf.write(input_fpath, arcname=output_fname)
 
-def send_csv(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool) -> None:
+def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool) -> None:
     today = date.today().strftime("%Y%m%d")
     site_id = utils.get_site_id(site_name)
     if not site_id:
@@ -161,7 +161,7 @@ def send_csv(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool)
         )
         logger.info(f"{site_name} {fpath}.zip Slack送信完了")
 
-    # NOTE: crawl_logs への記録は send_csv_real のみが行う
+    # NOTE: crawl_logs への記録は send_csv のみが行う
 
     ## サイトの情報をリセットする
     if reset_flg:
@@ -231,7 +231,7 @@ def send_csv_real(site_name: str, force_flg: bool, reset_flg: bool) -> None:
         logger.error(f"{site_name} エラーが発生したため、リセット処理は実行されません: {e}")
 """
 
-def send_csv_real(site_name: str, force_flg: bool, reset_flg: bool) -> None:
+def send_csv(site_name: str, force_flg: bool, reset_flg: bool) -> None:
     today = date.today().strftime("%Y%m%d")
     site_id = utils.get_site_id(site_name)
     if not site_id:
@@ -320,11 +320,11 @@ def send_csv_real(site_name: str, force_flg: bool, reset_flg: bool) -> None:
     default=False,
     help="Sending CSV of backup data",
 )
-def send_csv_command(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool) -> None:
+def send_csv_debug_command(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool) -> None:
     """
-    Command to send CSV files.
+    Command to send CSV files (debug).
     """
-    send_csv(site_name, force_flg, reset_flg, backup_flg)
+    send_csv_debug(site_name, force_flg, reset_flg, backup_flg)
 
 @click.command()
 @click.argument("site_name")
@@ -365,11 +365,11 @@ def send_csv_by_hour_command(site_name: str, force_flg: bool, reset_flg: bool) -
     help="Reset site information after sending CSV",
 )
 
-def send_csv_real_command(site_name: str, force_flg: bool, reset_flg: bool) -> None:
+def send_csv_command(site_name: str, force_flg: bool, reset_flg: bool) -> None:
     """
     Command to send CSV files to customer's Slack.
     """
-    send_csv_real(site_name, force_flg, reset_flg)
+    send_csv(site_name, force_flg, reset_flg)
 
 
 @click.command()
