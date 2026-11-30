@@ -26,7 +26,7 @@ class Slack:
 
     def send_file_debug(self, file_path: str, message: str, channel: str):
         fpath = Path(file_path)
-        client = WebClient(token=SLACK_TOKEN_DEBUG, timeout=300)
+        client = WebClient(token=SLACK_BEARER_TOKEN_DEBUG, timeout=300)
         response = client.files_upload_v2(
             channel=channel,
             filename=fpath.name,
