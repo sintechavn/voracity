@@ -52,37 +52,39 @@ header_mapping = {
 }
 
 
-def export_item(site_id: int, output_fpath: str, database_url: str):
+def export_item(site_id: int, output_fpath: str, database_url: str) -> int:
     encoding = "utf_8_sig" if site_id == 1 else "shift_jis"
-    
+
     cols = ",".join([f"{h1} as {h2}" for h1, h2 in header_mapping.items()])
     sql = f"SELECT {cols} FROM products_new where site_id={site_id} and status=2"
 
-    with open(output_fpath, "w", encoding=encoding, errors="ignore") as f:
-        f.write(
-            pl.read_database_uri(
-                sql,
-                database_url,
-            )
-            .select(header_mapping.values())
-            .write_csv()
-        )
+    df = pl.read_database_uri(
+        sql,
+        database_url,
+    ).select(header_mapping.values())
 
-def export_item_backup(site_id: int, output_fpath: str, database_url: str):
+    with open(output_fpath, "w", encoding=encoding, errors="ignore") as f:
+        f.write(df.write_csv())
+
+    return df.height
+
+
+def export_item_backup(site_id: int, output_fpath: str, database_url: str) -> int:
     encoding = "utf_8_sig" if site_id == 1 else "shift_jis"
- 
+
     cols = ",".join([f"{h1} as {h2}" for h1, h2 in header_mapping.items()])
     sql = f"SELECT {cols} FROM products_new_backup where site_id={site_id} and status=2"
 
+    df = pl.read_database_uri(
+        sql,
+        database_url,
+    ).select(header_mapping.values())
+
     with open(output_fpath, "w", encoding=encoding, errors="ignore") as f:
-        f.write(
-            pl.read_database_uri(
-                sql,
-                database_url,
-            )
-            .select(header_mapping.values())
-            .write_csv()
-        )
+        f.write(df.write_csv())
+
+    return df.height
+
 
 def make_zip(input_fpath: str):
     output_fname = os.path.basename(input_fpath)
@@ -95,6 +97,33 @@ def make_zip(input_fpath: str):
     ) as zf:
         zf.write(input_fpath, arcname=output_fname)
 
+
+def _verify_backup_zip(zip_path: str) -> bool:
+    """Verify backup zip exists, is non-empty, and passes ZIP integrity check."""
+    if not os.path.exists(zip_path) or os.path.getsize(zip_path) <= 0:
+        return False
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            return zf.testzip() is None and len(zf.namelist()) > 0
+    except (zipfile.BadZipFile, OSError):
+        return False
+
+
+def _is_site_complete(site_id: int, status: dict) -> bool:
+    """Return True only when site has pages, 100% progress, and 0 pending/running pages."""
+    page_total = int(status.get("page_total") or 0)
+    page_progress = float(status.get("page_progress") or 0)
+    page_pending = int(status.get("page_pending") or 0)
+    page_running = int(status.get("page_running") or 0)
+    return (
+        page_total > 0
+        and page_progress >= 100
+        and page_pending == 0
+        and page_running == 0
+        and not job.has_pending_pages(site_id)
+    )
+
+
 def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg: bool) -> None:
     today = date.today().strftime("%Y%m%d")
     site_id = utils.get_site_id(site_name)
@@ -102,21 +131,16 @@ def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg:
         logger.error(f"Invalid site name: {site_name}")
         return
 
-    # check if any page is still in progress
-#    if job.has_pending_pages(site_id):
-#        logger.info(f"{site_name} まだ処理中のページがあります。")
-#        if not force_flg:
-#            return
-    page_progress = job.get_page_progress_by_id(site_id)
-    if page_progress < 98:
-        message = f"{site_name}: Tiến độ thu thập chỉ đạt {page_progress}%, thấp hơn ngưỡng 96%."
-        logger.error(message)
-        # Gửi cảnh báo lỗi về Slack
-        if not force_flg:
-            return
+    if not backup_flg:
+        page_progress = job.get_page_progress_by_id(site_id)
+        if page_progress < 100:
+            message = f"{site_name}: Tiến độ thu thập chỉ đạt {page_progress}%, thấp hơn ngưỡng 100%."
+            logger.error(message)
+            if not force_flg:
+                return
 
     product_total = job.get_status(site_name).get("product_total")
-    if not product_total or product_total == 0:
+    if not backup_flg and (not product_total or product_total == 0):
         message = f"{site_name}の製品データがありません。"
         logger.error(message)
         Slack().send_message(channel=settings.SLACK_CHANNEL_NOTIFY_DEBUG, message=message)
@@ -124,28 +148,34 @@ def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg:
             return
 
     last_product_count = job.get_last_product_count(site_id)
-    if last_product_count * 0.8 > product_total:
-        message = f"{site_name}のデータ件数が少ないです。確認してください 前回: {last_product_count:,} 件 今回: {product_total:,} 件"
-        logger.warning(message)
-        Slack(token=settings.SLACK_BEARER_TOKEN_DEBUG).send_message(channel=settings.SLACK_CHANNEL_NOTIFY_DEBUG, message=message)
-        if not force_flg:
-            return
+    if not backup_flg:
+        if last_product_count <= 0:
+            message = f"{site_name} の有効な前回ログ(product_total > 0)がありません。今回: {product_total:,} 件"
+            logger.warning(message)
+            if not force_flg:
+                return
+        elif last_product_count * 0.8 > product_total:
+            message = f"{site_name}のデータ件数が少ないです。確認してください 前回: {last_product_count:,} 件 今回: {product_total:,} 件"
+            logger.warning(message)
+            Slack(token=settings.SLACK_BEARER_TOKEN_DEBUG).send_message(channel=settings.SLACK_CHANNEL_NOTIFY_DEBUG, message=message)
+            if not force_flg:
+                return
 
     logger.info(
-        f"{site_name} 送信処理開始 前回 {last_product_count:,}件 -> 今回 {product_total:,}件"
+        f"{site_name} 送信処理開始 前回 {last_product_count:,}件 -> 今回 {product_total or 0:,}件"
     )
 
     with TemporaryDirectory() as tmpdir:
         ## CSVファイルを作成する
         fpath = f"{tmpdir}/{site_name}_{today}.csv"
         if backup_flg:
-            export_item_backup(site_id, fpath, settings.DATABASE_URL)
+            exported_rows = export_item_backup(site_id, fpath, settings.DATABASE_URL)
         else:
-            export_item(site_id, fpath, settings.DATABASE_URL)
+            exported_rows = export_item(site_id, fpath, settings.DATABASE_URL)
         make_zip(fpath)
         logger.info(f"{site_name} {fpath}.zip 作成完了")
 
-	# copy to temp_csv
+        # copy to temp_csv
         try:
             os.makedirs(settings.TEMP_CSV_DIR, exist_ok=True)
             shutil.copy(f"{fpath}.zip", settings.TEMP_CSV_DIR)
@@ -156,7 +186,7 @@ def send_csv_debug(site_name: str, force_flg: bool, reset_flg: bool, backup_flg:
         ## CSVファイルをSlackで送信する
         Slack().send_file_debug(
             file_path=f"{fpath}.zip",
-            message=f"{site_name}({site_id}) の取得が完了しました。{product_total}件",
+            message=f"{site_name}({site_id}) の取得が完了しました。{exported_rows}件",
             channel="C0A123G3KLZ",
         )
         logger.info(f"{site_name} {fpath}.zip Slack送信完了")
@@ -237,31 +267,59 @@ def send_csv(site_name: str, force_flg: bool, reset_flg: bool) -> None:
     if not site_id:
         logger.error(f"Invalid site name: {site_name}")
         return
-    if job.has_pending_pages(site_id):
-        logger.info(f"{site_name} まだ処理中のページがあります。")
-        if not force_flg:
-            return
     try:
-        product_total = job.get_status(site_name).get("product_total")
-        if not product_total:
+        status = job.get_status(site_name) or {}
+        if not _is_site_complete(site_id, status):
+            logger.info(
+                f"{site_name} まだ処理が完了していません "
+                f"(page_progress={status.get('page_progress')}, pending={status.get('page_pending')}, running={status.get('page_running')})。"
+            )
+            if not force_flg:
+                return
+
+        product_total = int(status.get("product_total") or 0)
+        if product_total <= 0:
             message = f"{site_name}の製品データがありません。"
             logger.error(message)
-           # Slack().send_message(message=message, channel="C0A3LEF26Q7")
+            # Slack().send_message(message=message, channel="C0A3LEF26Q7")
             return
+
         last_product_count = job.get_last_product_count(site_id)
-        if last_product_count * 0.8 > product_total:
+        if last_product_count <= 0:
+            message = (
+                f"{site_name} の有効な前回ログ(product_total > 0)が存在しないため、"
+                f"80%チェックをスキップできません。確認してください 今回: {product_total:,} 件"
+            )
+            logger.warning(message)
+            Slack().send_message(message=message, channel="C0A3LEF26Q7")
+            if not force_flg:
+                return
+        elif product_total < last_product_count * 0.8:
             message = f"{site_name}のデータ件数が少ないです。確認してください 前回: {last_product_count:,} 件 今回: {product_total:,} 件"
             logger.warning(message)
             Slack().send_message(message=message, channel="C0A3LEF26Q7")
             if not force_flg:
                 return
+
         logger.info(f"{site_name} 送信処理開始 前回 {last_product_count:,}件 -> 今回 {product_total:,}件")
 
         backup_zip_path = f"{settings.TEMP_CSV_DIR}/{site_name}_{today}.csv.zip"
 
         with TemporaryDirectory() as tmpdir:
             fpath = f"{tmpdir}/{site_name}_{today}.csv"
-            export_item(site_id, fpath, settings.DATABASE_URL)
+            exported_rows = export_item(site_id, fpath, settings.DATABASE_URL)
+            if exported_rows <= 0:
+                logger.error(f"{site_name} エクスポート対象データ(status=2)が0件のため処理を中止します。")
+                return
+            if not force_flg and last_product_count > 0 and exported_rows < last_product_count * 0.8:
+                message = (
+                    f"{site_name} のエクスポート件数が少ないです。確認してください "
+                    f"前回: {last_product_count:,} 件 今回(status=2): {exported_rows:,} 件"
+                )
+                logger.warning(message)
+                Slack().send_message(message=message, channel="C0A3LEF26Q7")
+                return
+
             make_zip(fpath)
             logger.info(f"{site_name} {fpath}.zip 作成完了")
             try:
@@ -273,7 +331,7 @@ def send_csv(site_name: str, force_flg: bool, reset_flg: bool) -> None:
                 raise
             Slack().send_file(
                 file_path=f"{fpath}.zip",
-                message=f"{site_name}({site_id}) の取得が完了しました。{product_total}件"
+                message=f"{site_name}({site_id}) の取得が完了しました。{exported_rows}件"
             )
             logger.info(f"{site_name} {fpath}.zip Slack送信完了")
 
@@ -282,10 +340,10 @@ def send_csv(site_name: str, force_flg: bool, reset_flg: bool) -> None:
         logger.info(f"{site_name} ログ記録完了")
 
         if reset_flg:
-            # --- Xác minh CSV đã export & backup tồn tại trước khi reset ---
-            if not os.path.exists(backup_zip_path):
+            # --- Xác minh CSV đã export & backup hợp lệ trước khi reset ---
+            if not _verify_backup_zip(backup_zip_path):
                 logger.error(
-                    f"{site_name} バックアップファイルが見つからないため、リセットをスキップします: {backup_zip_path}"
+                    f"{site_name} バックアップファイルが不正または見つからないため、リセットをスキップします: {backup_zip_path}"
                 )
                 Slack().send_message(
                     message=f"{site_name} のリセットをスキップしました（バックアップファイル未確認: {backup_zip_path}）",

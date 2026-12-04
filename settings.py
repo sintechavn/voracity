@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 DATABASE_URL = "sqlite:///data.db"
 SLACK_BEARER_TOKEN = ""
+SLACK_BEARER_TOKEN_DEBUG = ""
 SLACK_CHANNEL_DELIVERY = ""
 SLACK_CHANNEL_DELIVERY_DEBUG = ""
 SLACK_CHANNEL_NOTIFY = ""

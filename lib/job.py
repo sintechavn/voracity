@@ -92,7 +92,10 @@ def create_log(site_id: int) -> bool:
                     v_status2
                 where
                     site_id = :site_id
+                    and product_total is not null
                     and product_total > 0
+                    and page_total is not null
+                    and page_total > 0
                 """)
     with get_db_session() as session:
         ret = session.execute(statement, {"site_id": site_id})
@@ -104,20 +107,23 @@ def create_log(site_id: int) -> bool:
 
 def get_last_product_count(site_id: int) -> int:
     """
-    Get the last product count from the database.
+    Get the last valid positive product count from the database.
     """
     with get_db_session() as session:
         log = (
             session.query(CrawlLog.product_total)
-            .filter(CrawlLog.site_id == site_id)
+            .filter(
+                CrawlLog.site_id == site_id,
+                CrawlLog.product_total.isnot(None),
+                CrawlLog.product_total > 0,
+            )
             .order_by(CrawlLog.id.desc())
             .limit(1)
             .first()
         )
-        if not log:
+        if not log or not log.product_total:
             return 0
-        else:
-            return log.product_total
+        return int(log.product_total)
 
 
 def progress_to_str(progress: list[dict]) -> str:
